@@ -796,6 +796,93 @@ async function buscarNaoResponderamAtividade() {
    RENDERIZAR LISTA
 ========================================== */
 
+
+let podeEnviarLembreteIndividual = false;
+
+async function carregarPermissaoLembreteIndividual() {
+  try {
+    const {data,error} = await window.supabaseClient.rpc("gerenciar_lembretes_giras",{p_acao:"autorizado"});
+    podeEnviarLembreteIndividual = !error && !!data?.autorizado;
+  } catch (_) { podeEnviarLembreteIndividual = false; }
+}
+
+function normalizarWhatsappIndividual(valor) {
+  let n = String(valor || "").replace(/\D/g,"");
+  if (n.length === 10 || n.length === 11) n = "55" + n;
+  return /^55[1-9]\d[2-9]\d{7,8}$/.test(n) ? n : "";
+}
+
+async function buscarTelefoneLembreteIndividual(id) {
+  const client = window.supabaseClient;
+  const ficha = await client.from("fichas_associados").select("endereco_contato").eq("usuario_id",id).maybeSingle();
+  const celular = normalizarWhatsappIndividual(ficha.data?.endereco_contato?.celular);
+  if (celular) return celular;
+  const cadastro = await client.from("usuarios").select("telefone").eq("id",id).maybeSingle();
+  if (cadastro.error) throw new Error("Não foi possível consultar o telefone deste associado.");
+  return normalizarWhatsappIndividual(cadastro.data?.telefone);
+}
+
+function mensagemLembreteIndividual(usuario, atividade) {
+  const data = criarDataLocalNaoResponderam(atividade.data);
+  const amanha = new Date();
+  amanha.setDate(amanha.getDate()+1);
+  const dia = data.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+  const quando = atividade.data === obterHojeISONaoResponderam() ? "hoje, dia " : data.toDateString() === amanha.toDateString() ? "amanhã, dia " : "no dia ";
+  const hora = removerSegundosNaoResponderam(atividade.hora_inicio);
+  const horario = hora ? ", às "+hora.replace(/:00$/,"h").replace(/:/,"h") : "";
+  const tipo = formatarTipoAtividadeNaoResponderam(atividade);
+  const titulo = String(atividade.titulo || "").trim();
+  const nome = String(usuario.nome_completo || "Associado").trim();
+  return [
+    "Um salve com muita alegria, "+nome+"! 🙏","",
+    "Passando para lembrar que "+quando+"*"+dia+horario+"*, teremos nossa atividade: *"+tipo+(titulo?" – "+titulo:"")+"*.","",
+    "Verificamos que você ainda não registrou sua resposta no App TUFRA.","",
+    "Pedimos, por gentileza, que acesse o aplicativo e confirme sua presença ou justifique sua ausência.","",
+    "Contamos com sua colaboração!","","*Axé!* 🤍"
+  ].join("\n");
+}
+
+function adicionarBotaoLembreteIndividual(linha, usuario) {
+  if (!podeEnviarLembreteIndividual) return;
+  linha.style.display = "flex";
+  linha.style.alignItems = "center";
+  linha.style.justifyContent = "space-between";
+  linha.style.gap = "8px";
+  const nome = document.createElement("span");
+  nome.textContent = linha.textContent;
+  linha.replaceChildren(nome);
+  const botao = document.createElement("button");
+  botao.type = "button";
+  botao.textContent = "📲";
+  botao.title = "Enviar lembrete individual pelo WhatsApp";
+  botao.setAttribute("aria-label", "Enviar lembrete pelo WhatsApp para "+nome.textContent);
+  botao.style.cssText = "flex-shrink:0;background:#e3f5e9;color:#176c3a;border:1px solid #65ac7d;border-radius:8px;padding:6px 10px;cursor:pointer;font-size:16px";
+  botao.addEventListener("click", async () => {
+    const aba = window.open("about:blank","_blank");
+    botao.disabled = true;
+    try {
+      const atividade = atividadeNaoResponderamAtual;
+      if (!atividade) throw new Error("Nenhuma atividade disponível.");
+      const {data,error} = await window.supabaseClient.rpc("gerenciar_lembretes_giras",{p_acao:"autorizado"});
+      if (error || !data?.autorizado) throw new Error("Você não tem autorização para enviar lembretes.");
+      const respondidos = await buscarIdsUsuariosQueResponderamNaoResponderam();
+      if (respondidos.includes(usuario.id)) throw new Error("Este associado já respondeu à atividade.");
+      const telefone = await buscarTelefoneLembreteIndividual(usuario.id);
+      if (!telefone) {
+        botao.title = "Sem telefone válido cadastrado";
+        botao.dataset.semTelefone = "1";
+        throw new Error("Este associado não possui telefone válido cadastrado.");
+      }
+      const url = "https://wa.me/"+telefone+"?text="+encodeURIComponent(mensagemLembreteIndividual(usuario,atividade));
+      if (aba) aba.location.href = url; else window.location.href = url;
+    } catch (erro) {
+      aba?.close();
+      alert(erro.message || "Não foi possível preparar o lembrete.");
+    } finally { botao.disabled = botao.dataset.semTelefone === "1"; }
+  });
+  linha.appendChild(botao);
+}
+
 function renderizarNaoResponderam(
   usuarios
 ) {
@@ -864,6 +951,8 @@ function renderizarNaoResponderam(
         "Associado";
 
 
+      adicionarBotaoLembreteIndividual(linha, usuario);
+
       listaNaoResponderamAtividade.appendChild(
         linha
       );
@@ -907,6 +996,7 @@ async function iniciarTelaNaoResponderam() {
   try {
 
     await validarUsuarioLogadoNaoResponderam();
+    await carregarPermissaoLembreteIndividual();
 
     await carregarAtividadeNaoResponderam();
 
