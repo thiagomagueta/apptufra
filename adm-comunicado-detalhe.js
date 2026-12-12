@@ -672,7 +672,7 @@ async function carregarResultadosEnquete() {
           usuario:usuarios!enquete_respostas_usuario_id_fkey (
             nome_completo,
             cargos:usuario_funcoes!usuario_funcoes_usuario_id_fkey (
-              funcoes (nome, ordem)
+              funcoes (nome, funcao_pai_id)
             )
           )
         `)
@@ -932,6 +932,122 @@ function escaparCampoCsv(
    BAIXAR RESULTADOS
 ========================================== */
 
+// Mesma prioridade e rótulos de lista-associados.js.
+function obterFuncaoPrioritaria(
+  funcoes
+) {
+
+  const nomes =
+    funcoes
+      .map(
+        (item) =>
+          item.funcoes?.nome
+      )
+      .filter(Boolean);
+
+
+  if (
+    nomes.includes(
+      "Sacerdote"
+    )
+  ) {
+    return "Sacerdote";
+  }
+
+
+  if (
+    nomes.includes(
+      "Pai/Mãe Pequeno (a)"
+    )
+  ) {
+    return "Pai/Mãe Pequeno(a)";
+  }
+
+
+  if (
+    nomes.includes(
+      "Médium Corrente Principal"
+    ) ||
+    nomes.includes(
+      "Médium Principal"
+    )
+  ) {
+    return "Médium Principal";
+  }
+
+
+  if (nomes.includes("Banco sábado")) {
+    return "Desenv. Sábado";
+  }
+
+  if (
+    nomes.includes(
+      "Médium em Desenvolvimento"
+    )
+  ) {
+
+    if (
+      nomes.includes(
+        "Corrente do Desenvolvimento"
+      )
+    ) {
+      return "Desenv. Corrente";
+    }
+
+
+    if (
+      nomes.includes(
+        "Banco do Desenvolvimento"
+      )
+    ) {
+      return "Desenv. Banco";
+    }
+
+
+    return "Desenvolvimento";
+  }
+
+
+  if (
+    nomes.includes(
+      "Cambone"
+    )
+  ) {
+    return "Cambone";
+  }
+
+
+  if (
+    nomes.includes(
+      "Ogam"
+    )
+  ) {
+    return "Ogam";
+  }
+
+
+  if (
+    nomes.includes(
+      "Cantina"
+    )
+  ) {
+    return "Cantina";
+  }
+
+
+  if (
+    funcoes.some(item =>
+      item.funcoes?.nome === "Assistência" &&
+      item.funcoes.funcao_pai_id === null
+    )
+  ) {
+    return "Assistência";
+  }
+
+
+  return "—";
+}
+
 function baixarResultadosEnquete() {
 
   if (
@@ -972,12 +1088,7 @@ function baixarResultadosEnquete() {
               resposta.usuario?.nome_completo
             ),
 
-          cargo: [...new Set((resposta.usuario?.cargos || [])
-            .map(vinculo => vinculo.funcoes)
-            .filter(funcao => funcao?.nome?.trim())
-            .sort((a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity)
-              || a.nome.localeCompare(b.nome, "pt-BR"))
-            .map(funcao => funcao.nome.trim()))].join(", ") || "Sem cargo informado",
+          cargo: obterFuncaoPrioritaria(resposta.usuario?.cargos || []),
 
           resposta:
             opcao?.texto ||
