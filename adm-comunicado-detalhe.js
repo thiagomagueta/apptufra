@@ -549,35 +549,23 @@ function preencherTela() {
     status;
 
 
-  const encerrado =
-    status.startsWith(
-      "Encerrado"
-    );
+  const encerrado = comunicadoAtual.status === "encerrado";
+  const vencido = Date.now() >= new Date(comunicadoAtual.data_fim).getTime();
+  const bloquearEdicao = encerrado || vencido;
+  const revisaoPendente = !encerrado && vencido &&
+    comunicadoAtual.tipo === "enquete" && comunicadoAtual.financeiro_obrigacao_id;
 
+  tituloComunicado.disabled = bloquearEdicao;
+  mensagemComunicado.disabled = bloquearEdicao;
+  dataInicio.disabled = bloquearEdicao;
+  dataFim.disabled = bloquearEdicao;
+  botaoSalvarAlteracoes.hidden = bloquearEdicao;
+  botaoEncerrarComunicado.hidden = bloquearEdicao && !revisaoPendente;
 
-  tituloComunicado.disabled =
-    encerrado;
-
-
-  mensagemComunicado.disabled =
-    encerrado;
-
-
-  dataInicio.disabled =
-    encerrado;
-
-
-  dataFim.disabled =
-    encerrado;
-
-
-  botaoSalvarAlteracoes.hidden =
-    encerrado;
-
-
-  botaoEncerrarComunicado.hidden =
-    encerrado;
-
+  if (revisaoPendente) {
+    statusComunicado.textContent = "Prazo encerrado. Encerre a enquete para liberar a revisão no Financeiro.";
+    botaoEncerrarComunicado.textContent = "Encerrar e liberar para revisão no Financeiro";
+  }
 
   cartaoDetalhesComunicado.hidden =
     false;
