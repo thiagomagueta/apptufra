@@ -670,7 +670,10 @@ async function carregarResultadosEnquete() {
           respondido_em,
           atualizado_em,
           usuario:usuarios!enquete_respostas_usuario_id_fkey (
-            nome_completo
+            nome_completo,
+            cargos:usuario_funcoes!usuario_funcoes_usuario_id_fkey (
+              funcoes (nome, ordem)
+            )
           )
         `)
         .eq(
@@ -944,6 +947,7 @@ function baixarResultadosEnquete() {
     [
       [
         "Nome",
+        "Cargo",
         "Resposta"
       ]
     ];
@@ -967,6 +971,13 @@ function baixarResultadosEnquete() {
             formatarNome(
               resposta.usuario?.nome_completo
             ),
+
+          cargo: [...new Set((resposta.usuario?.cargos || [])
+            .map(vinculo => vinculo.funcoes)
+            .filter(funcao => funcao?.nome?.trim())
+            .sort((a, b) => (a.ordem ?? Infinity) - (b.ordem ?? Infinity)
+              || a.nome.localeCompare(b.nome, "pt-BR"))
+            .map(funcao => funcao.nome.trim()))].join(", ") || "Sem cargo informado",
 
           resposta:
             opcao?.texto ||
@@ -993,6 +1004,7 @@ function baixarResultadosEnquete() {
         linhas.push(
           [
             item.nome,
+            item.cargo,
             item.resposta
           ]
         );
